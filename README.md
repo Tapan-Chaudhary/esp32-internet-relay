@@ -1,5 +1,7 @@
 Control Relay module using ESP32.
 
+Link to dashboard : https://tapan-chaudhary.github.io/esp32-internet-relay/
+
 Required:
 ESP32 - Wifi enabled.
 Relay module.
