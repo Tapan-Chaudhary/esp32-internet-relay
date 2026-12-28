@@ -1,506 +1,335 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relay</title>
-
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-
-<style>
-  * { box-sizing: border-box; }
-
-  body {
-    margin: 0;
-    min-height: 100vh;
-    font-family: system-ui, sans-serif;
-    background: #101820;
-    color: #f4f6f8;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 20px;
-  }
-
-  .container {
-    width: 100%;
-    max-width: 420px;
-  }
-
-  h1 {
-    font-size: 30px;
-    margin: 0 0 24px;
-  }
-
-  .panel {
-    background: #1c2935;
-    border: 1px solid #344452;
-    border-radius: 16px;
-    padding: 22px;
-    margin-bottom: 16px;
-  }
-
-  .muted { color: #9eacb8; font-size: 14px; }
-
-  .status-line {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
-
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #888;
-  }
-
-  .dot.online { background: #35c979; }
-  .dot.offline { background: #ed6262; }
-
-  .relay-state {
-    font-size: 48px;
-    font-weight: 700;
-    margin: 12px 0 2px;
-  }
-
-  .buttons {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  button {
-    border: 0;
-    border-radius: 12px;
-    padding: 17px 10px;
-    font-size: 16px;
-    font-weight: 650;
-    cursor: pointer;
-  }
-
-  button:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-  }
-
-  #onButton { background: #208b59; color: white; }
-  #offButton { background: #b74747; color: white; }
-
-  input {
-    width: 100%;
-    padding: 12px;
-    border: 1px solid #526473;
-    border-radius: 9px;
-    background: #101820;
-    color: white;
-    margin: 9px 0 14px;
-  }
-
-  #connectButton {
-    width: 100%;
-    background: #3478c9;
-    color: white;
-  }
-
-  #disconnectButton {
-    width: 100%;
-    background: #344452;
-    color: white;
-    margin-top: 10px;
-  }
-
-  #message {
-    min-height: 22px;
-    margin-top: 14px;
-    font-size: 13px;
-    color: #b9c6d0;
-  }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; font-family:system-ui,sans-serif; background:#101820; color:#f4f6f8; display:flex; justify-content:center; align-items:center; padding:20px; }
+    .container { width:100%; max-width:420px; }
+    h1 { font-size:30px; margin:0 0 24px; }
+    .panel { background:#1c2935; border:1px solid #344452; border-radius:16px; padding:22px; margin-bottom:16px; }
+    .muted { color:#9eacb8; font-size:14px; }
+    .status-line { display:flex; align-items:center; gap:9px; }
+    .dot { width:10px; height:10px; border-radius:50%; background:#888; }
+    .dot.online { background:#35c979; }
+    .dot.offline { background:#ed6262; }
+    .relay-state { font-size:48px; font-weight:700; margin:12px 0 2px; }
+    .buttons { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    button { border:0; border-radius:12px; padding:17px 10px; font-size:16px; font-weight:650; cursor:pointer; }
+    button:disabled { opacity:.35; cursor:not-allowed; }
+    #onButton { background:#208b59; color:white; }
+    #offButton { background:#b74747; color:white; }
+    input { width:100%; padding:12px; border:1px solid #526473; border-radius:9px; background:#101820; color:white; margin:9px 0 14px; }
+    #connectButton { width:100%; background:#3478c9; color:white; }
+    #disconnectButton { width:100%; background:#344452; color:white; margin-top:10px; }
+    #message { min-height:22px; margin-top:14px; font-size:13px; color:#b9c6d0; }
+  </style>
 </head>
-
 <body>
-<div class="container">
-
-  <h1>Relay</h1>
-
-  <div class="panel">
-    <div class="muted">ESP32 connection</div>
-    <div class="status-line" style="margin-top:10px">
-      <span id="statusDot" class="dot"></span>
-      <strong id="connectionStatus">Not connected</strong>
+  <div class="container">
+    <h1>Relay</h1>
+    <div class="panel">
+      <div class="muted">ESP32 connection</div>
+      <div class="status-line" style="margin-top:10px">
+        <span id="statusDot" class="dot"></span>
+        <strong id="connectionStatus">Not connected</strong>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="muted">Actual relay state</div>
+      <div class="relay-state" id="relayState">UNKNOWN</div>
+      <div class="muted" id="stateDescription">Waiting for ESP32</div>
+    </div>
+    <div class="panel">
+      <div class="buttons">
+        <button id="onButton" disabled>TURN ON</button>
+        <button id="offButton" disabled>TURN OFF</button>
+      </div>
+      <div id="message">Connect to control the relay.</div>
+    </div>
+    <div class="panel">
+      <div class="muted">MQTT dashboard credentials</div>
+      <label for="password">Password for Relay-Dashboard</label>
+      <input id="password" type="password" placeholder="Enter MQTT password" autocomplete="off">
+      <button id="connectButton">CONNECT</button>
+      <button id="disconnectButton" disabled>DISCONNECT</button>
     </div>
   </div>
 
-  <div class="panel">
-    <div class="muted">Actual relay state</div>
-    <div class="relay-state" id="relayState">UNKNOWN</div>
-    <div class="muted" id="stateDescription">
-      Waiting for ESP32
-    </div>
-  </div>
+  <script>
+    "use strict";
 
-  <div class="panel">
-    <div class="buttons">
-      <button id="onButton" disabled>TURN ON</button>
-      <button id="offButton" disabled>TURN OFF</button>
-    </div>
-    <div id="message">Connect to control the relay.</div>
-  </div>
+    const MQTT_URL = "wss://broker.mqtty.com:8884/mqtt";
+    const MQTT_USER = "Relay-Dashboard";
+    const COMMAND_TOPIC = "home/relay1/command";
+    const STATE_TOPIC = "home/relay1/state";
+    const STATUS_TOPIC = "home/relay1/status";
 
-  <div class="panel">
-    <div class="muted">MQTT dashboard credentials</div>
+    const passwordInput = document.getElementById("password");
+    const connectButton = document.getElementById("connectButton");
+    const disconnectButton = document.getElementById("disconnectButton");
+    const onButton = document.getElementById("onButton");
+    const offButton = document.getElementById("offButton");
+    const connectionStatus = document.getElementById("connectionStatus");
+    const statusDot = document.getElementById("statusDot");
+    const relayState = document.getElementById("relayState");
+    const stateDescription = document.getElementById("stateDescription");
+    const message = document.getElementById("message");
 
-    <label for="password">Password for Relay-Dashboard</label>
-    <input id="password" type="password"
-           placeholder="Enter MQTT password"
-           autocomplete="off">
+    let client = null;
+    let espOnline = false;
+    let actualState = null;
+    let pendingState = null;
+    let commandTimer = null;
+    let syncTimer = null;
+    let dashboardReady = false;
 
-    <button id="connectButton">CONNECT</button>
-    <button id="disconnectButton" disabled>DISCONNECT</button>
-  </div>
-
-</div>
-
-<script>
-const MQTT_URL = "wss://broker.mqtty.com:8884/mqtt";
-
-const MQTT_USER = "Relay-Dashboard";
-
-const COMMAND_TOPIC = "home/relay1/command";
-const STATE_TOPIC   = "home/relay1/state";
-const STATUS_TOPIC  = "home/relay1/status";
-
-const passwordInput = document.getElementById("password");
-const connectButton = document.getElementById("connectButton");
-const disconnectButton = document.getElementById("disconnectButton");
-
-const onButton = document.getElementById("onButton");
-const offButton = document.getElementById("offButton");
-
-const connectionStatus = document.getElementById("connectionStatus");
-const statusDot = document.getElementById("statusDot");
-const relayState = document.getElementById("relayState");
-const stateDescription = document.getElementById("stateDescription");
-const message = document.getElementById("message");
-
-let client = null;
-let espOnline = false;
-let actualState = null;
-let pendingState = null;
-let commandTimer = null;
-let dashboardReady = false;
-
-function showMessage(text) {
-  message.textContent = text;
-}
-
-function updateButtons() {
-  const enabled = dashboardReady && espOnline &&
-                  actualState !== null && pendingState === null;
-
-  onButton.disabled = !enabled || actualState === "ON";
-  offButton.disabled = !enabled || actualState === "OFF";
-}
-
-function updateConnection(online) {
-  espOnline = online;
-
-  connectionStatus.textContent =
-    online ? "ESP32 online" : "ESP32 offline";
-
-  statusDot.className = online
-    ? "dot online"
-    : "dot offline";
-
-  if (!online) {
-    dashboardReady = false;
-    pendingState = null;
-    clearTimeout(commandTimer);
-    stateDescription.textContent = "Last reported state (not current)";
-    showMessage("ESP32 is offline. Controls disabled.");
-  }
-
-  updateButtons();
-}
-
-function handleState(value) {
-  if (value !== "ON" && value !== "OFF") return;
-
-  actualState = value;
-  relayState.textContent = value;
-
-  stateDescription.textContent =
-    "Reported by ESP32";
-
-  if (pendingState === value) {
-    pendingState = null;
-    clearTimeout(commandTimer);
-    showMessage("Command confirmed by ESP32.");
-  } else if (pendingState !== null) {
-    showMessage("Waiting for requested state: " + pendingState);
-  }
-
-  updateButtons();
-}
-
-function sendCommand(target) {
-  if (!client || !client.connected || !dashboardReady ||
-      !espOnline || actualState === null ||
-      pendingState !== null) {
-    return;
-  }
-
-  if (actualState === target) return;
-
-  pendingState = target;
-  showMessage("Sending " + target + " command...");
-
-  updateButtons();
-
-  client.publish(
-    COMMAND_TOPIC,
-    target,
-    { qos: 1, retain: false },
-    (error) => {
-      if (error) {
-        pendingState = null;
-        showMessage("Command publish failed.");
-        updateButtons();
-      }
+    function showMessage(text) {
+      message.textContent = text;
     }
-  );
 
-  commandTimer = setTimeout(() => {
-    if (pendingState === target) {
-      pendingState = null;
-      showMessage("No confirmation received. Check device status.");
+    function updateButtons() {
+      const enabled = !!(client && client.connected && dashboardReady &&
+        espOnline && actualState !== null && pendingState === null);
+      onButton.disabled = !enabled || actualState === "ON";
+      offButton.disabled = !enabled || actualState === "OFF";
+    }
+
+    function updateConnection(online) {
+      espOnline = online;
+      connectionStatus.textContent = online ? "ESP32 online" : "ESP32 offline";
+      statusDot.className = online ? "dot online" : "dot offline";
+
+      if (!online) {
+        dashboardReady = false;
+        pendingState = null;
+        clearTimeout(commandTimer);
+        clearTimeout(syncTimer);
+        stateDescription.textContent = "Last reported state (not current)";
+        showMessage("ESP32 is offline. Controls disabled.");
+      }
       updateButtons();
     }
-  }, 7000);
-}
 
-onButton.addEventListener("click", () => sendCommand("ON"));
-offButton.addEventListener("click", () => sendCommand("OFF"));
+    function handleState(value) {
+      if (value !== "ON" && value !== "OFF") return;
+      actualState = value;
+      relayState.textContent = value;
+      stateDescription.textContent = "Reported by ESP32";
 
-
-function connectWithPassword(password) {
-
-if (!password) {
-  showMessage("Enter your MQTT password.");
-  return;
-}
-
-if (client) client.end(true);
-
-actualState = null;
-pendingState = null;
-dashboardReady = false;
-updateConnection(false);
-
-relayState.textContent = "UNKNOWN";
-stateDescription.textContent = "Waiting for ESP32";
-connectionStatus.textContent = "Connecting to broker...";
-showMessage("Connecting...");
-
-client = mqtt.connect(MQTT_URL, {
-  clientId: "relay-dashboard-" +
-    Math.random().toString(16).slice(2, 10),
-  username: MQTT_USER,
-  password: password,
-  clean: true,
-  connectTimeout: 10000,
-  reconnectPeriod: 3000,
-  keepalive: 30
-});
-
-connectButton.disabled = true;
-disconnectButton.disabled = false;
-
-client.on("connect", () => {
-
-  // Save credentials only after successful broker connection.
-  if (window.Android &&
-      typeof window.Android.savePassword === "function") {
-    window.Android.savePassword(password);
-  }
-
-  connectionStatus.textContent = "Broker connected";
-  showMessage("Connected to broker. Syncing with ESP32...");
-  dashboardReady = false;
-  updateButtons();
-
-  client.subscribe(STATE_TOPIC, { qos: 1 }, (err) => {
-    if (err) {
-      showMessage("Could not subscribe to relay state.");
-      return;
+      if (pendingState === value) {
+        pendingState = null;
+        clearTimeout(commandTimer);
+        showMessage("Command confirmed by ESP32.");
+      } else if (pendingState !== null) {
+        showMessage("Waiting for requested state: " + pendingState);
+      }
+      updateButtons();
     }
 
-    client.subscribe(STATUS_TOPIC, { qos: 1 }, (statusErr) => {
-      if (statusErr) {
-        showMessage("Could not subscribe to device status.");
-        return;
-      }
-    });
-  });
-});
+    function sendCommand(target) {
+      if (!client || !client.connected || !dashboardReady || !espOnline ||
+          actualState === null || pendingState !== null) return;
+      if (actualState === target) return;
 
-client.on("message", (topic, payload) => {
-  const value = payload.toString();
+      pendingState = target;
+      showMessage("Sending " + target + " command...");
+      updateButtons();
 
-  if (topic === STATE_TOPIC) {
-    handleState(value);
-  }
-
-  if (topic === STATUS_TOPIC) {
-    if (value === "online") {
-      updateConnection(true);
-      dashboardReady = false;
-      showMessage("ESP32 online. Synchronizing state...");
-
-      setTimeout(() => {
-        if (espOnline && actualState !== null) {
-          dashboardReady = true;
-          stateDescription.textContent = "Reported by ESP32";
-          showMessage("Ready.");
+      client.publish(COMMAND_TOPIC, target, { qos:1, retain:false }, (error) => {
+        if (error) {
+          pendingState = null;
+          showMessage("Command publish failed.");
           updateButtons();
         }
-      }, 1500);
+      });
 
-    } else if (value === "offline") {
-      updateConnection(false);
+      clearTimeout(commandTimer);
+      commandTimer = setTimeout(() => {
+        if (pendingState === target) {
+          pendingState = null;
+          showMessage("No confirmation received. Check device status.");
+          updateButtons();
+        }
+      }, 7000);
     }
-  }
-});
 
-client.on("reconnect", () => {
-  dashboardReady = false;
-  connectionStatus.textContent = "Reconnecting...";
-  updateButtons();
-});
+    onButton.addEventListener("click", () => sendCommand("ON"));
+    offButton.addEventListener("click", () => sendCommand("OFF"));
 
-client.on("offline", () => {
-  dashboardReady = false;
-  connectionStatus.textContent = "Broker disconnected";
-  statusDot.className = "dot offline";
-  updateButtons();
-  showMessage("Lost broker connection.");
-});
+    function disconnectDashboard(showStatus = true) {
+      clearTimeout(commandTimer);
+      clearTimeout(syncTimer);
+      if (client) {
+        const oldClient = client;
+        client = null;
+        oldClient.end(true);
+      }
+      pendingState = null;
+      dashboardReady = false;
+      updateConnection(false);
+      connectionStatus.textContent = "Not connected";
+      connectButton.disabled = false;
+      disconnectButton.disabled = true;
+      if (showStatus) showMessage("Disconnected.");
+      updateButtons();
+    }
 
-client.on("error", (error) => {
-  showMessage("MQTT error: " + error.message);
-});
-}
-
-// Manual connection from the password field.
-connectButton.addEventListener("click", () => {
-connectWithPassword(passwordInput.value);
-});
-
-// Allow Android to initiate a connection using its saved password.
-window.startSavedConnection = function(password) {
-passwordInput.value = password;
-connectWithPassword(password);
-};
-
-  connectButton.disabled = true;
-  disconnectButton.disabled = false;
-
-  client.on("connect", () => {
-    connectionStatus.textContent = "Broker connected";
-    showMessage("Connected to broker. Syncing with ESP32...");
-
-    dashboardReady = false;
-    updateButtons();
-
-    // Subscribe to state first, then status.
-    client.subscribe(STATE_TOPIC, { qos: 1 }, (err) => {
-      if (err) {
-        showMessage("Could not subscribe to relay state.");
+    function connectWithPassword(password) {
+      if (typeof password !== "string" || password.length === 0) {
+        showMessage("Enter your MQTT password.");
+        return;
+      }
+      if (typeof mqtt === "undefined") {
+        showMessage("MQTT library did not load. Check your internet connection.");
         return;
       }
 
-      client.subscribe(STATUS_TOPIC, { qos: 1 }, (statusErr) => {
-        if (statusErr) {
-          showMessage("Could not subscribe to device status.");
-          return;
+      if (client) {
+        const oldClient = client;
+        client = null;
+        oldClient.end(true);
+      }
+
+      clearTimeout(commandTimer);
+      clearTimeout(syncTimer);
+      espOnline = false;
+      actualState = null;
+      pendingState = null;
+      dashboardReady = false;
+      updateConnection(false);
+
+      relayState.textContent = "UNKNOWN";
+      stateDescription.textContent = "Waiting for ESP32";
+      connectionStatus.textContent = "Connecting to broker...";
+      statusDot.className = "dot";
+      showMessage("Connecting to MQTT broker...");
+      connectButton.disabled = true;
+      disconnectButton.disabled = false;
+
+      const thisClient = mqtt.connect(MQTT_URL, {
+        clientId: "relay-dashboard-" + Math.random().toString(16).slice(2, 10),
+        username: MQTT_USER,
+        password: password,
+        clean: true,
+        connectTimeout: 10000,
+        reconnectPeriod: 3000,
+        keepalive: 30
+      });
+      client = thisClient;
+
+      thisClient.on("connect", () => {
+        if (client !== thisClient) return;
+
+        // Save credentials only after successful broker authentication.
+        if (window.Android && typeof window.Android.savePassword === "function") {
+          window.Android.savePassword(password);
+        }
+
+        connectionStatus.textContent = "Broker connected";
+        showMessage("Connected to broker. Syncing with ESP32...");
+        dashboardReady = false;
+        updateButtons();
+
+        thisClient.subscribe(STATE_TOPIC, { qos:1 }, (stateError) => {
+          if (client !== thisClient) return;
+          if (stateError) {
+            showMessage("Could not subscribe to relay state.");
+            return;
+          }
+          thisClient.subscribe(STATUS_TOPIC, { qos:1 }, (statusError) => {
+            if (client !== thisClient) return;
+            if (statusError) {
+              showMessage("Could not subscribe to device status.");
+              return;
+            }
+            showMessage("Subscribed. Waiting for ESP32 status and state...");
+          });
+        });
+      });
+
+      thisClient.on("message", (topic, payload) => {
+        if (client !== thisClient) return;
+        const value = payload.toString();
+
+        if (topic === STATE_TOPIC) handleState(value);
+
+        if (topic === STATUS_TOPIC) {
+          if (value === "online") {
+            updateConnection(true);
+            dashboardReady = false;
+            showMessage("ESP32 online. Synchronizing state...");
+            clearTimeout(syncTimer);
+            syncTimer = setTimeout(() => {
+              if (client === thisClient && espOnline && actualState !== null) {
+                dashboardReady = true;
+                stateDescription.textContent = "Reported by ESP32";
+                showMessage("Ready.");
+                updateButtons();
+              }
+            }, 1500);
+          } else if (value === "offline") {
+            updateConnection(false);
+          }
         }
       });
-    });
-  });
 
-  client.on("message", (topic, payload) => {
-    const value = payload.toString();
-
-    if (topic === STATE_TOPIC) {
-      handleState(value);
-    }
-
-    if (topic === STATUS_TOPIC) {
-      if (value === "online") {
-        updateConnection(true);
-
-        // Allow the ESP32's fresh state publication to arrive.
+      thisClient.on("reconnect", () => {
+        if (client !== thisClient) return;
         dashboardReady = false;
-        showMessage("ESP32 online. Synchronizing state...");
+        connectionStatus.textContent = "Reconnecting...";
+        updateButtons();
+      });
 
-        setTimeout(() => {
-          if (espOnline && actualState !== null) {
-            dashboardReady = true;
-            stateDescription.textContent = "Reported by ESP32";
-            showMessage("Ready.");
-            updateButtons();
-          }
-        }, 1500);
+      thisClient.on("offline", () => {
+        if (client !== thisClient) return;
+        dashboardReady = false;
+        connectionStatus.textContent = "Broker disconnected";
+        statusDot.className = "dot offline";
+        updateButtons();
+        showMessage("Lost broker connection.");
+      });
 
-      } else if (value === "offline") {
-        updateConnection(false);
-      }
+      thisClient.on("close", () => {
+        if (client !== thisClient) return;
+        dashboardReady = false;
+        connectionStatus.textContent = "Broker disconnected";
+        statusDot.className = "dot offline";
+        updateButtons();
+      });
+
+      thisClient.on("error", (error) => {
+        if (client !== thisClient) return;
+        const detail = error && error.message ? error.message : "Unknown MQTT error";
+        showMessage("MQTT error: " + detail);
+      });
     }
-  });
 
-  client.on("reconnect", () => {
-    dashboardReady = false;
-    connectionStatus.textContent = "Reconnecting...";
-    updateButtons();
-  });
+    // Manual connection from the password field.
+    connectButton.addEventListener("click", () => {
+      connectWithPassword(passwordInput.value);
+    });
 
-  client.on("offline", () => {
-    dashboardReady = false;
-    connectionStatus.textContent = "Broker disconnected";
-    statusDot.className = "dot offline";
-    updateButtons();
-    showMessage("Lost broker connection.");
-  });
+    // Android calls this after decrypting the saved password.
+    window.startSavedConnection = function(password) {
+      passwordInput.value = password;
+      connectWithPassword(password);
+    };
 
-  client.on("error", (error) => {
-    showMessage("MQTT error: " + error.message);
-  });
+    disconnectButton.addEventListener("click", () => {
+      disconnectDashboard(true);
+    });
 
-disconnectButton.addEventListener("click", () => {
-  if (client) {
-    client.end(true);
-    client = null;
-  }
-
-  clearTimeout(commandTimer);
-  pendingState = null;
-  dashboardReady = false;
-  updateConnection(false);
-
-  connectionStatus.textContent = "Not connected";
-  connectButton.disabled = false;
-  disconnectButton.disabled = true;
-  showMessage("Disconnected.");
-});
-
-window.addEventListener("load", () => {
-  if (window.Android &&
-      typeof window.Android.requestSavedPassword === "function") {
-    window.Android.requestSavedPassword();
-  }
-});
-</script>
+    // Ask Android for the saved password when the page has loaded.
+    window.addEventListener("load", () => {
+      if (window.Android &&
+          typeof window.Android.requestSavedPassword === "function") {
+        window.Android.requestSavedPassword();
+      }
+    });
+  </script>
 </body>
 </html>
