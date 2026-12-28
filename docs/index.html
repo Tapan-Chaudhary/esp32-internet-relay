@@ -284,36 +284,125 @@ function sendCommand(target) {
 onButton.addEventListener("click", () => sendCommand("ON"));
 offButton.addEventListener("click", () => sendCommand("OFF"));
 
-connectButton.addEventListener("click", () => {
-  const password = passwordInput.value;
 
-  if (!password) {
-    showMessage("Enter your MQTT password.");
-    return;
+function connectWithPassword(password) {
+
+if (!password) {
+  showMessage("Enter your MQTT password.");
+  return;
+}
+
+if (client) client.end(true);
+
+actualState = null;
+pendingState = null;
+dashboardReady = false;
+updateConnection(false);
+
+relayState.textContent = "UNKNOWN";
+stateDescription.textContent = "Waiting for ESP32";
+connectionStatus.textContent = "Connecting to broker...";
+showMessage("Connecting...");
+
+client = mqtt.connect(MQTT_URL, {
+  clientId: "relay-dashboard-" +
+    Math.random().toString(16).slice(2, 10),
+  username: MQTT_USER,
+  password: password,
+  clean: true,
+  connectTimeout: 10000,
+  reconnectPeriod: 3000,
+  keepalive: 30
+});
+
+connectButton.disabled = true;
+disconnectButton.disabled = false;
+
+client.on("connect", () => {
+
+  // Save credentials only after successful broker connection.
+  if (window.Android &&
+      typeof window.Android.savePassword === "function") {
+    window.Android.savePassword(password);
   }
 
-  if (client) client.end(true);
-
-  actualState = null;
-  pendingState = null;
+  connectionStatus.textContent = "Broker connected";
+  showMessage("Connected to broker. Syncing with ESP32...");
   dashboardReady = false;
-  updateConnection(false);
+  updateButtons();
 
-  relayState.textContent = "UNKNOWN";
-  stateDescription.textContent = "Waiting for ESP32";
-  connectionStatus.textContent = "Connecting to broker...";
-  showMessage("Connecting...");
+  client.subscribe(STATE_TOPIC, { qos: 1 }, (err) => {
+    if (err) {
+      showMessage("Could not subscribe to relay state.");
+      return;
+    }
 
-  client = mqtt.connect(MQTT_URL, {
-    clientId: "relay-dashboard-" +
-      Math.random().toString(16).slice(2, 10),
-    username: MQTT_USER,
-    password: password,
-    clean: true,
-    connectTimeout: 10000,
-    reconnectPeriod: 3000,
-    keepalive: 30
+    client.subscribe(STATUS_TOPIC, { qos: 1 }, (statusErr) => {
+      if (statusErr) {
+        showMessage("Could not subscribe to device status.");
+        return;
+      }
+    });
   });
+});
+
+client.on("message", (topic, payload) => {
+  const value = payload.toString();
+
+  if (topic === STATE_TOPIC) {
+    handleState(value);
+  }
+
+  if (topic === STATUS_TOPIC) {
+    if (value === "online") {
+      updateConnection(true);
+      dashboardReady = false;
+      showMessage("ESP32 online. Synchronizing state...");
+
+      setTimeout(() => {
+        if (espOnline && actualState !== null) {
+          dashboardReady = true;
+          stateDescription.textContent = "Reported by ESP32";
+          showMessage("Ready.");
+          updateButtons();
+        }
+      }, 1500);
+
+    } else if (value === "offline") {
+      updateConnection(false);
+    }
+  }
+});
+
+client.on("reconnect", () => {
+  dashboardReady = false;
+  connectionStatus.textContent = "Reconnecting...";
+  updateButtons();
+});
+
+client.on("offline", () => {
+  dashboardReady = false;
+  connectionStatus.textContent = "Broker disconnected";
+  statusDot.className = "dot offline";
+  updateButtons();
+  showMessage("Lost broker connection.");
+});
+
+client.on("error", (error) => {
+  showMessage("MQTT error: " + error.message);
+});
+}
+
+// Manual connection from the password field.
+connectButton.addEventListener("click", () => {
+connectWithPassword(passwordInput.value);
+});
+
+// Allow Android to initiate a connection using its saved password.
+window.startSavedConnection = function(password) {
+passwordInput.value = password;
+connectWithPassword(password);
+};
 
   connectButton.disabled = true;
   disconnectButton.disabled = false;
@@ -407,6 +496,12 @@ disconnectButton.addEventListener("click", () => {
   showMessage("Disconnected.");
 });
 
+window.addEventListener("load", () => {
+  if (window.Android &&
+      typeof window.Android.requestSavedPassword === "function") {
+    window.Android.requestSavedPassword();
+  }
+});
 </script>
 </body>
 </html>
