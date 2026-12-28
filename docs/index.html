@@ -477,7 +477,6 @@ connectWithPassword(password);
   client.on("error", (error) => {
     showMessage("MQTT error: " + error.message);
   });
-});
 
 disconnectButton.addEventListener("click", () => {
   if (client) {
